@@ -6,7 +6,10 @@ import yaml
 #import os
 
 # specify with eras to fit or combine all eras together by specifying "all"
-valid_eras = ['2016_preVFP', '2016_postVFP', '2017', '2018', 'UL', 'Run3_2022', 'Run3_2022EE','Run3_2023','Run3_2023BPix','Run3']
+run3_eras = ['Run3_2022', 'Run3_2022EE', 'Run3_2023', 'Run3_2023BPix', 'Run3_2024']
+# eras whose SF ntuples have one mu->tauh energy scale variation for DM 1 and DM 2 together (named as the DM 1 nuisance)
+mu_es_dm1and2_eras = ['Run3_2024']
+valid_eras = ['2016_preVFP', '2016_postVFP', '2017', '2018', 'UL'] + run3_eras + ['Run3']
 
 # HI
 description = '''This script makes datacards with CombineHarvester for performing tau ID SF measurments.'''
@@ -17,6 +20,7 @@ parser.add_argument('-e', '--eras', dest='eras', type=str, default='', help="set
 parser.add_argument('--dm-bins', dest='dm_bins', default=False, action='store_true', help="if specified then the mu+tauh channel fits are also split by tau decay-mode")
 parser.add_argument('--wp', dest='wp', default='medium', help="The vs jet WP to measure SFs for")
 parser.add_argument('--tightVsEle', dest='tightVsEle', default=False, action='store_true', help="if specified then use the tight WP of the vs electron ID, otherwise the vvloose WP is used")
+parser.add_argument('--met-recoil', dest='met_recoil', default=False, action='store_true', help="if specified then the MET uncertainties are the recoil-correction response and resolution (CMS_htt_scale_met_$ERA, CMS_htt_res_met_$ERA on ZTT, ZL, ZJ and W) instead of the jet energy scale and resolution")
 parser.add_argument('--useCRs', dest='useCRs', default=False, action='store_true', help="if specified then add seperate QCD and W rate params for each pT bin and use high mT and lepton aiso CRs to constrain them")
 args = parser.parse_args()
 dm_bins=args.dm_bins
@@ -238,15 +242,22 @@ cb.cp().channel(['mt']).process(['ZTT','TTT','TTL','VVT','VVL']).bin_id(dm11_bin
 cb.cp().channel(['mt']).process(['ZL']).bin_id(dm0_bins+inclusive_bins).AddSyst(cb, "CMS_scale_mu_1prong_$ERA", "shape", ch.SystMap()(1.00))
 cb.cp().channel(['mt']).process(['ZL']).bin_id(dm1_bins+inclusive_bins).AddSyst(cb, "CMS_scale_mu_1prong1pizero_$ERA", "shape", ch.SystMap()(1.00))
 
+# for the eras in mu_es_dm1and2_eras the DM 2 bins take the DM 1 nuisance (already added to the inclusive bins above)
+cb.cp().channel(['mt']).process(['ZL']).era(mu_es_dm1and2_eras).bin_id(dm2_bins).AddSyst(cb, "CMS_scale_mu_1prong1pizero_$ERA", "shape", ch.SystMap()(1.00))
+other_eras = [e for e in eras if e not in mu_es_dm1and2_eras]
 if ("Run3_2023" in eras) and (not args.tightVsEle):
   print(f"\n\n\n WARNING,  fix for 23 \n\n\n\n")
-  cb.cp().channel(['mt']).process(['ZL']).bin_id([b for b in dm2_bins if (b != 309)]+inclusive_bins).AddSyst(cb, "CMS_scale_mu_1prong2pizero_$ERA", "shape", ch.SystMap()(1.00))
+  cb.cp().channel(['mt']).process(['ZL']).era(other_eras).bin_id([b for b in dm2_bins if (b != 309)]+inclusive_bins).AddSyst(cb, "CMS_scale_mu_1prong2pizero_$ERA", "shape", ch.SystMap()(1.00))
 else:
   print(f"\n\n\n Using all bins as usual \n\n\n\n")
-  cb.cp().channel(['mt']).process(['ZL']).bin_id(dm2_bins+inclusive_bins).AddSyst(cb, "CMS_scale_mu_1prong2pizero_$ERA", "shape", ch.SystMap()(1.00))
+  cb.cp().channel(['mt']).process(['ZL']).era(other_eras).bin_id(dm2_bins+inclusive_bins).AddSyst(cb, "CMS_scale_mu_1prong2pizero_$ERA", "shape", ch.SystMap()(1.00))
 
 #MET related uncertainties
-if any(era in eras for era in ['2016_preVFP', '2016_postVFP', '2017', '2018','Run3_2022','Run3_2022EE','Run3_2023','Run3_2023BPix']):
+if args.met_recoil:
+  # recoil-correction uncertainties, which exist for the recoil-corrected processes (DY and W) only
+  cb.cp().channel(['mt']).process(['ZTT','ZL','ZJ','W']).AddSyst(cb, "CMS_htt_res_met_$ERA", "shape", ch.SystMap()(1.00))
+  cb.cp().channel(['mt']).process(['ZTT','ZL','ZJ','W']).AddSyst(cb, "CMS_htt_scale_met_$ERA", "shape", ch.SystMap()(1.00))
+elif any(era in eras for era in ['2016_preVFP', '2016_postVFP', '2017', '2018'] + run3_eras):
   cb.cp().channel(['mt']).process(['QCD'],False).AddSyst(cb, "CMS_res_j_$ERA", "shape", ch.SystMap()(1.00))
   cb.cp().channel(['mt']).process(['QCD'],False).AddSyst(cb, "CMS_scale_j_$ERA", "shape", ch.SystMap()(1.00))
 
@@ -272,7 +283,7 @@ if any(era in eras for era in ['2016_preVFP', '2016_postVFP', '2017', '2018']):
   cb.cp().channel(['mt']).process(['ZL']).bin_id(dm11_bins).AddSyst(cb, "CMS_l_fake_t_DM11", "lnN", ch.SystMap()(1.3))
   # add a part decoupled by pT/DM bin
   cb.cp().channel(['mt']).process(['ZL']).AddSyst(cb, "CMS_l_fake_t_$BIN_$ERA", "lnN", ch.SystMap()(1.3))
-if any(era in eras for era in ['Run3_2022','Run3_2022EE','Run3_2023','Run3_2023BPix']):
+if any(era in eras for era in run3_eras):
   cb.cp().channel(['mt']).process(['ZL']).bin_id(inclusive_bins).AddSyst(cb, "CMS_l_fake_t", "lnN", ch.SystMap()(1.5))
   cb.cp().channel(['mt']).process(['ZL']).bin_id(dm0_bins).AddSyst(cb, "CMS_l_fake_t_DM0", "lnN", ch.SystMap()(1.5))
   cb.cp().channel(['mt']).process(['ZL']).bin_id(dm1_bins).AddSyst(cb, "CMS_l_fake_t_DM1", "lnN", ch.SystMap()(1.5))
@@ -527,7 +538,9 @@ for b in cb.cp().channel(['mt']).bin_id(cr_bins,True).bin_set():
 cb.cp().channel(['mm']).syst_type(["shape"]).ForEachSyst(lambda sys: sys.set_type('lnN'))
 cb.cp().channel(['mt']).bin_id(cr_bins).syst_type(["shape"]).ForEachSyst(lambda sys: sys.set_type('lnN'))
 for era in eras:
-  if era == "Run3_2022" or era == "Run3_2022EE" or era == "Run3_2023" or era == "Run3_2023BPix":
+  if args.met_recoil:
+    cb.cp().channel(['mt']).syst_name(['CMS_htt_scale_met_%s' % era,'CMS_htt_res_met_%s' % era]).syst_type(["shape"]).ForEachSyst(lambda sys: sys.set_type('lnN'))
+  elif era in run3_eras:
     cb.cp().channel(['mt']).syst_name(['CMS_scale_j_%s' % era,'CMS_res_j_%s' % era]).syst_type(["shape"]).ForEachSyst(lambda sys: sys.set_type('lnN'))
   else:
     cb.cp().channel(['mt']).syst_name(['CMS_scale_j_%s' % era,'CMS_res_j_%s' % era, 'CMS_scale_met_unclustered_%s' % era]).syst_type(["shape"]).ForEachSyst(lambda sys: sys.set_type('lnN'))
@@ -563,21 +576,23 @@ if useCRs:
 else:
   extra_systs = ''
 
+met_systs = ["CMS_htt_res_met", "CMS_htt_scale_met"] if args.met_recoil else ["CMS_res_j", "CMS_scale_j"]
+
 if not dm_bins:
-  if any(era in eras for era in ['Run3_2022', 'Run3_2022EE', 'Run3_2023', 'Run3_2023BPix']):
+  if any(era in eras for era in run3_eras):
     cb.AddDatacardLineAtEnd("byErasAndBins group = CMS_eff_m CMS_j_fake_m CMS_htt_vvXsec CMS_htt_tjXsec CMS_htt_dyShape CMS_htt_ttbarShape CMS_j_fake_t CMS_l_fake_t CMS_scale_jfake"+extra_systs)
     # add a group for systematics that are correlated by bins (excluding the uncertainties from the bins and eras group)
-    systs_for_group = ["CMS_scale_t_1prong", "CMS_scale_t_1prong1pizero", "CMS_scale_t_1prong2pizero", "CMS_scale_t_3prong", "CMS_scale_t_3prong1pizero", "CMS_scale_mu_1prong", "CMS_scale_mu_1prong1pizero", "CMS_scale_mu_1prong2pizero", "CMS_res_j", "CMS_scale_j", "rate_DY", "CMS_scale_jfake"]
+    systs_for_group = ["CMS_scale_t_1prong", "CMS_scale_t_1prong1pizero", "CMS_scale_t_1prong2pizero", "CMS_scale_t_3prong", "CMS_scale_t_3prong1pizero", "CMS_scale_mu_1prong", "CMS_scale_mu_1prong1pizero", "CMS_scale_mu_1prong2pizero", *met_systs, "rate_DY", "CMS_scale_jfake"]
   else:
     cb.AddDatacardLineAtEnd("byErasAndBins group = CMS_eff_m CMS_scale_j_Absolute CMS_scale_j_BBEC1 CMS_scale_j_EC2 CMS_scale_j_FlavorQCD CMS_scale_j_HF CMS_scale_j_RelativeBal CMS_j_fake_m CMS_htt_vvXsec CMS_htt_tjXsec CMS_htt_dyShape CMS_htt_ttbarShape CMS_j_fake_t CMS_l_fake_t CMS_scale_jfake"+extra_systs)
     systs_for_group = ["CMS_scale_t_1prong", "CMS_scale_t_1prong1pizero", "CMS_scale_t_3prong", "CMS_scale_t_3prong1pizero", "CMS_ZLShape_mt_1prong", "CMS_ZLShape_mt_1prong1pizero", "CMS_res_j", "CMS_scale_met_unclustered", "CMS_scale_j_Absolute_year", "CMS_scale_j_BBEC1_year", "CMS_scale_j_EC2_year", "CMS_scale_j_HF_year", "CMS_scale_j_RelativeSample_year", "rate_DY", "CMS_scale_jfake"]
   if not useCRs:
     systs_for_group+=["rate_QCD", "rate_W"]
 else:
-  if any(era in eras for era in ['Run3_2022', 'Run3_2022EE', 'Run3_2023', 'Run3_2023BPix']):
+  if any(era in eras for era in run3_eras):
     cb.AddDatacardLineAtEnd("byErasAndBins group = CMS_eff_m CMS_j_fake_m CMS_htt_vvXsec CMS_htt_tjXsec CMS_htt_dyShape CMS_htt_ttbarShape CMS_j_fake_t_DM0 CMS_j_fake_t_DM1 CMS_j_fake_t_DM2 CMS_j_fake_t_DM10 CMS_j_fake_t_DM11 CMS_l_fake_t_DM0 CMS_l_fake_t_DM1 CMS_l_fake_t_DM2 CMS_l_fake_t_DM10 CMS_l_fake_t_DM11 CMS_scale_jfake_DM0 CMS_scale_jfake_DM1 CMS_scale_jfake_DM2 CMS_scale_jfake_DM10 CMS_scale_jfake_DM11"+extra_systs)
     # add a group for systematics that are correlated by bins (excluding the uncertainties from the bins and eras group)
-    systs_for_group = ["CMS_res_j", "CMS_scale_j","rate_DY"]
+    systs_for_group = met_systs + ["rate_DY"]
   else:
     cb.AddDatacardLineAtEnd("byErasAndBins group = CMS_eff_m CMS_scale_j_Absolute CMS_scale_j_BBEC1 CMS_scale_j_EC2 CMS_scale_j_FlavorQCD CMS_scale_j_HF CMS_scale_j_RelativeBal CMS_j_fake_m CMS_htt_vvXsec CMS_htt_tjXsec CMS_htt_dyShape CMS_htt_ttbarShape CMS_j_fake_t_DM0 CMS_j_fake_t_DM1 CMS_j_fake_t_DM10 CMS_j_fake_t_DM11 CMS_l_fake_t_DM0 CMS_l_fake_t_DM1 CMS_l_fake_t_DM10 CMS_l_fake_t_DM11 CMS_scale_jfake_DM0 CMS_scale_jfake_DM1 CMS_scale_jfake_DM10 CMS_scale_jfake_DM11"+extra_systs)
     systs_for_group = ["CMS_res_j", "CMS_scale_met_unclustered", "CMS_scale_j_Absolute_year", "CMS_scale_j_BBEC1_year", "CMS_scale_j_EC2_year", "CMS_scale_j_HF_year", "CMS_scale_j_RelativeSample_year", "rate_DY"]
@@ -601,11 +616,18 @@ else:
     group_str = 'byDM%(dm)s group =' % vars()
     for s in systs:
       for era in eras:
+        if s == 'CMS_scale_mu_1prong2pizero' and era in mu_es_dm1and2_eras:
+          continue  # DM 2 bins take the DM 1 nuisance, which is in the byDM1 group
         group_str+=' %s_%s' % (s,era)
     cb.AddDatacardLineAtEnd(group_str)
 
 group_str = 'byBins group ='
 for s in systs_for_group:
+  if s == 'CMS_scale_mu_1prong2pizero':
+    for era in eras:
+      if era not in mu_es_dm1and2_eras:
+        group_str+=' %s_%s' % (s,era)
+    continue
   if s.endswith('_year'):
     for era in eras:
       year = era.split('_')[0]
