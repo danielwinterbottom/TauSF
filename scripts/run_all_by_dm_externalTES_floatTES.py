@@ -17,6 +17,11 @@ temp_pois=[
 
 pois = [x.replace('$DM', y) for y in ['0','1','2','10','11'] for x in temp_pois]
 
+# size of the TSCALE variation in the SF ntuples (1 sigma of CMS_scale_t_*): DM 11 is 2% except in these eras, where all DMs are 1.5%
+tes_dm11_1p5_eras = ['Run3_2024']
+def tes_factor(dm, year):
+  return 0.02 if (dm == 11 and year not in tes_dm11_1p5_eras) else 0.015
+
 tes=["CMS_scale_t_1prong_$YEAR", "CMS_scale_t_1prong1pizero_$YEAR", "CMS_scale_t_1prong2pizero_$YEAR", "CMS_scale_t_3prong_$YEAR", "CMS_scale_t_3prong1pizero_$YEAR"]
 
 parser = ArgumentParser()
@@ -47,6 +52,9 @@ os.system('ulimit -s unlimited') #everytime you do os, it opens a new shell so t
 
 if not os.path.exists(f'outputs/{output_dir}'):
   os.makedirs(f'outputs/{output_dir}')
+
+# per-DM nuisance groups made by the harvest (DM 2 bins exist for the Run3 eras only)
+bydm_groups = ','.join('byDM%i' % dm for dm in ([0,1,2,10,11] if any(e.startswith('Run3') for e in eras) else [0,1,10,11]))
 
 if 'harvest' in args.step or args.step == "all":
   # make text datacards
@@ -106,10 +114,7 @@ if 'fit' in args.step or args.step == "all":
         vals[poi_].add(x)
         # the factors must be set equal to the sie of the 1-sigma uncertainties for the TES parameters
         # 1.5% shift wrt nominal is baseline for all DMs except DM11 in HiggsDNA
-      if (poi_ == f"CMS_scale_t_3prong1pizero_{year}"):
-        factor = 0.02
-      else:
-        factor=0.015
+      factor = tes_factor(11 if poi_ == f"CMS_scale_t_3prong1pizero_{year}" else 0, year)
       tes_actual_vals[poi_]= format(1.+sorted(list(vals[poi_]))[1]*factor, ".3f")
       tes_nom_str+='%s=%.4f,' % (poi_,sorted(list(vals[poi_]))[1])
       tes_down_str+='%s=%.4f,' % (poi_,sorted(list(vals[poi_]))[1]-1.)
@@ -156,7 +161,7 @@ if 'fit' in args.step or args.step == "all":
         if dm==11:
           key='CMS_scale_t_3prong1pizero_%s' % year
         h.SetBinContent(bin_i,float(tes_actual_vals[key]))
-        h.SetBinError(bin_i, 0.015 if dm!=11 else 0.02)
+        h.SetBinError(bin_i, tes_factor(dm, year))
     h.Write()
     fout.Close()
 
@@ -189,7 +194,7 @@ if 'fit' in args.step or args.step == "all":
 
   print("Running snapshot fit with byErasAndBins, byBins, and byDM frozen")
 
-  os.system('combineTool.py -m 125 -M MultiDimFit --redefineSignalPOIs \"%(pois_str)s\" --saveWorkspace --X-rtd MINIMIZER_analytic --expectSignal 0 --cminDefaultMinimizerStrategy 0 --cminDefaultMinimizerTolerance 0.1 --algo singles --cl=0.68 --there -d outputs/%(output_dir)s/cmb/higgsCombine.ztt.bestfit.singles.MultiDimFit.mH125.root -n ".ztt.bestfit.singles.postfit.freeze_byErasAndBins_byBins_byDM" --snapshotName MultiDimFit   --freezeNuisanceGroups TES,byErasAndBins,byBins,byDM0,byDM1,byDM10,byDM11 %(tes_ranges_str)s' % vars())
+  os.system('combineTool.py -m 125 -M MultiDimFit --redefineSignalPOIs \"%(pois_str)s\" --saveWorkspace --X-rtd MINIMIZER_analytic --expectSignal 0 --cminDefaultMinimizerStrategy 0 --cminDefaultMinimizerTolerance 0.1 --algo singles --cl=0.68 --there -d outputs/%(output_dir)s/cmb/higgsCombine.ztt.bestfit.singles.MultiDimFit.mH125.root -n ".ztt.bestfit.singles.postfit.freeze_byErasAndBins_byBins_byDM" --snapshotName MultiDimFit   --freezeNuisanceGroups TES,byErasAndBins,byBins,%(bydm_groups)s %(tes_ranges_str)s' % vars())
 
   print("Running no TES fit")
   # Fit with TES at nominal values (1) and frozen
