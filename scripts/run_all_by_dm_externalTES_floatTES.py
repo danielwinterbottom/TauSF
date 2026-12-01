@@ -29,6 +29,7 @@ parser.add_argument('-o', '--output_folder', dest='output_folder', type=str, def
 parser.add_argument('-e', '--eras', dest='eras', type=str, default='all', help="set eras to be processed; can be either UL or 2022")
 parser.add_argument('--wp', dest='wp', default='medium', help="The vs jet WP to measure SFs for")
 parser.add_argument('--met-recoil', dest='met_recoil', default=False, action='store_true', help="passed to the harvest: MET recoil uncertainties instead of the jet energy scale and resolution")
+parser.add_argument('--qcd-extrap-by-dm', dest='qcd_extrap_by_dm', default=False, action='store_true', help="passed to the harvest: one QCD extrapolation nuisance per decay mode")
 parser.add_argument('--tightVsEle', dest='tightVsEle', default=False, action='store_true', help="if specified then use the tight WP of the vs electron ID, otherwise the vvloose WP is used")
 # -----------------
 parser.add_argument('--step', type=str, default='all', help='step to run')
@@ -58,7 +59,7 @@ bydm_groups = ','.join('byDM%i' % dm for dm in ([0,1,2,10,11] if any(e.startswit
 
 if 'harvest' in args.step or args.step == "all":
   # make text datacards
-  extra_opts = (' --tightVsEle' if args.tightVsEle else '') + (' --met-recoil' if args.met_recoil else '')
+  extra_opts = (' --tightVsEle' if args.tightVsEle else '') + (' --met-recoil' if args.met_recoil else '') + (' --qcd-extrap-by-dm' if args.qcd_extrap_by_dm else '')
   os.system(f'python3 scripts/harvestDatacards_newQCD_uncerts.py --dm-bins -o outputs/{output_dir} --wp {args.wp} --useCRs -e {args.eras}{extra_opts}')
 # HERE
 if 'ws' in args.step or args.step == "all":

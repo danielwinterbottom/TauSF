@@ -21,6 +21,7 @@ parser.add_argument('--dm-bins', dest='dm_bins', default=False, action='store_tr
 parser.add_argument('--wp', dest='wp', default='medium', help="The vs jet WP to measure SFs for")
 parser.add_argument('--tightVsEle', dest='tightVsEle', default=False, action='store_true', help="if specified then use the tight WP of the vs electron ID, otherwise the vvloose WP is used")
 parser.add_argument('--met-recoil', dest='met_recoil', default=False, action='store_true', help="if specified then the MET uncertainties are the recoil-correction response and resolution (CMS_htt_scale_met_$ERA, CMS_htt_res_met_$ERA on ZTT, ZL, ZJ and W) instead of the jet energy scale and resolution")
+parser.add_argument('--qcd-extrap-by-dm', dest='qcd_extrap_by_dm', default=False, action='store_true', help="if specified then the 20%% QCD extrapolation uncertainty is split into one nuisance per tau decay mode (CMS_QCD_extrap_DM<dm>) instead of one for all mu+tauh bins")
 parser.add_argument('--useCRs', dest='useCRs', default=False, action='store_true', help="if specified then add seperate QCD and W rate params for each pT bin and use high mT and lepton aiso CRs to constrain them")
 args = parser.parse_args()
 dm_bins=args.dm_bins
@@ -366,7 +367,12 @@ if useCRs:
 
 
   # parameter to account for QCD uncertainty:
-  cb.cp().channel(['mt']).process(['QCD']).bin_id(all_mt_bins).AddSyst(cb, "CMS_QCD_extrap", "lnN", ch.SystMap()(1.2))
+  if args.qcd_extrap_by_dm:
+    for dm, dm_bin_list in [(0, dm0_bins), (1, dm1_bins), (2, dm2_bins), (10, dm10_bins), (11, dm11_bins)]:
+      cb.cp().channel(['mt']).process(['QCD']).bin_id(dm_bin_list).AddSyst(cb, "CMS_QCD_extrap_DM%i" % dm, "lnN", ch.SystMap()(1.2))
+    cb.cp().channel(['mt']).process(['QCD']).bin_id(inclusive_bins).AddSyst(cb, "CMS_QCD_extrap", "lnN", ch.SystMap()(1.2))
+  else:
+    cb.cp().channel(['mt']).process(['QCD']).bin_id(all_mt_bins).AddSyst(cb, "CMS_QCD_extrap", "lnN", ch.SystMap()(1.2))
 
   # additional rate uncertainties to account for extrapolations from CRs to SRs
   cb.cp().channel(['mt']).process(['W']).bin_id(cr_bins,False).AddSyst(cb, "CMS_W_extrap", "lnN", ch.SystMap()(1.2))

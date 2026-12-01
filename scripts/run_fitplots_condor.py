@@ -17,15 +17,20 @@ def get_args():
 
 
 
+# environment for the jobs: this checkout's CMSSW area (set by cmsenv / scram runtime in the submitting shell)
+CMSSW_BASE = os.environ.get("CMSSW_BASE", "")
+TAUSF_DIR = os.path.join(CMSSW_BASE, "src", "CombineHarvester", "TauSF")
+
+
 def create_condor_submission_file(fit_dir, bin_name, log_dir, is_postfit=False):
 
     if is_postfit:
         executable_file_path = os.path.join(log_dir, f'{bin_name}_postfit.sh')
         executable_file_content = f"""
 #!/bin/bash
-source /vols/grid/cms/setup.sh
-cd /vols/cms/lcr119/offline/HiggsCP/IDSFs/CMSSW_14_1_0_pre4/src/CombineHarvester/TauSF
-cmsenv
+source /cvmfs/cms.cern.ch/cmsset_default.sh
+cd {CMSSW_BASE}/src && eval "$(scram runtime -sh)" && cd {TAUSF_DIR}  # scram needs the release area (TauSF may be a symlink)
+export TMPDIR=${{_CONDOR_SCRATCH_DIR:-$HOME/tmp}}
 echo "Environment activated..."
 python3 scripts/PostFitShapesCombEras.py -f {fit_dir}/cmb/multidimfit.ztt.bestfit.singles.postfit.root:fit_mdf -w {fit_dir}/cmb/ws.root -d {fit_dir}/cmb/combined.txt.cmb --output {os.path.join(args.fit_dir, 'postfit')}/{bin_name}_postfit.root -b {bin_name} --postfit
 python3 scripts/postFitPlots.py --file {os.path.join(args.fit_dir, 'postfit')}/{bin_name}_postfit.root --file_dir {bin_name} --ratio --ratio_range 0.5,1.5 --mode postfit
@@ -46,11 +51,11 @@ queue
         executable_file_path = os.path.join(log_dir, f'{bin_name}_prefit.sh')
         executable_file_content = f"""
 #!/bin/bash
-source /vols/grid/cms/setup.sh
-cd /vols/cms/lcr119/offline/HiggsCP/IDSFs/CMSSW_14_1_0_pre4/src/CombineHarvester/TauSF
-cmsenv
+source /cvmfs/cms.cern.ch/cmsset_default.sh
+cd {CMSSW_BASE}/src && eval "$(scram runtime -sh)" && cd {TAUSF_DIR}  # scram needs the release area (TauSF may be a symlink)
+export TMPDIR=${{_CONDOR_SCRATCH_DIR:-$HOME/tmp}}
 echo "Environment activated..."
-python3 scripts/PostFitShapesCombEras.py -f {fit_dir}/cmb/multidimfit.ztt.bestfit.singles.robustHesse.root:fit_mdf -w {fit_dir}/cmb/ws.root -d {fit_dir}/cmb/combined.txt.cmb --output {os.path.join(args.fit_dir, 'prefit')}/{bin_name}_prefit.root -b {bin_name}
+python3 scripts/PostFitShapesCombEras.py -f {fit_dir}/cmb/multidimfit.ztt.bestfit.singles.postfit.root:fit_mdf -w {fit_dir}/cmb/ws.root -d {fit_dir}/cmb/combined.txt.cmb --output {os.path.join(args.fit_dir, 'prefit')}/{bin_name}_prefit.root -b {bin_name}
 python3 scripts/postFitPlots.py --file {os.path.join(args.fit_dir, 'prefit')}/{bin_name}_prefit.root --file_dir {bin_name} --ratio --ratio_range 0.5,1.5 --mode prefit
 """
         submission_file_content = f"""
@@ -137,6 +142,9 @@ def main(args):
 
 if __name__ == "__main__":
     args= get_args()
+    args.fit_dir = os.path.abspath(args.fit_dir)  # the jobs cd into the TauSF checkout
+    if not CMSSW_BASE:
+        sys.exit("run from a CMSSW environment (cmsenv), which the jobs reuse")
 
     main(args)
 

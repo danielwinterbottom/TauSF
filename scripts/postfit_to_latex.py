@@ -7,6 +7,7 @@ import argparse
 def get_args():
     parser = argparse.ArgumentParser(description="Plot pre and post fit to a single pdf")
     parser.add_argument('--fit_dir', required=True, help='path to fit directory')
+    parser.add_argument('--pnet', action='store_true', help='PNet decay-mode bins (1xx..5xx = DM 0, 1, 2, 10, 11) instead of HPS (1xx..4xx = DM 0, 1, 10, 11)')
     return parser.parse_args()
 
 args = get_args()
@@ -35,6 +36,15 @@ def write_figure(prefit_path, postfit_path, dm="NA", pT="NA", region="NA"):
 \end{{figure}}
 """
     return string
+
+
+def map_bin_to_dm_pt_PNet(bin_number):
+    """Bins of the PNet harvest: 1xx..5xx = DM 0, 1, 2, 10, 11; xx = 01..09 signal region, 11..19 high mT."""
+    if len(bin_number) == 1:
+        return "$\\mu\\mu$", "inclusive", 'Normalisation'
+    dm_hps, pt, region = map_bin_to_dm_pt_HPS(bin_number)
+    dm = {'1': "0", '2': "1", '3': "2", '4': "10", '5': "11"}.get(bin_number[0], "unknown")
+    return dm, pt, region
 
 
 def map_bin_to_dm_pt_HPS(bin_number):
@@ -95,7 +105,7 @@ with open(os.path.join(fit_dir, "pre_post_plots.tex"), "w") as f:
             category = match.group(1)  # 'mt' or 'mm'
             number = match.group(2)    # the digits
 
-            dm, pt, region = map_bin_to_dm_pt_HPS(number)
+            dm, pt, region = (map_bin_to_dm_pt_PNet if args.pnet else map_bin_to_dm_pt_HPS)(number)
             # add section title
             if number == '0':
                 f.write('\\section*{$\mu\mu$ normalisation region}')

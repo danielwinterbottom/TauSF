@@ -690,7 +690,7 @@ def main(args):
 
     for key, integ in integral_raw.items():
         if key == 'VVJ':
-            key ==  "EWK"
+            key = "EWK"  # the electroweak stack entry (VVJ + W) is named after its first process
 
         latex2.SetTextSize(0.025)  # Set smaller font size
         latex2.DrawLatex(begin_left + 0.05, top, f"{key}: {integ:.2f}")
