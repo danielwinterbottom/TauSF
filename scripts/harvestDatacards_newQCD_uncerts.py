@@ -22,6 +22,8 @@ parser.add_argument('--wp', dest='wp', default='medium', help="The vs jet WP to 
 parser.add_argument('--tightVsEle', dest='tightVsEle', default=False, action='store_true', help="if specified then use the tight WP of the vs electron ID, otherwise the vvloose WP is used")
 parser.add_argument('--met-recoil', dest='met_recoil', default=False, action='store_true', help="if specified then the MET uncertainties are the recoil-correction response and resolution (CMS_htt_scale_met_$ERA, CMS_htt_res_met_$ERA on ZTT, ZL, ZJ and W) instead of the jet energy scale and resolution")
 parser.add_argument('--qcd-extrap-by-dm', dest='qcd_extrap_by_dm', default=False, action='store_true', help="if specified then the 20%% QCD extrapolation uncertainty is split into one nuisance per tau decay mode (CMS_QCD_extrap_DM<dm>) instead of one for all mu+tauh bins")
+parser.add_argument('--no-cp', dest='no_cp', default=False, action='store_true', help="if specified then use the mu+tauh categories split by PNet decay mode only (mt_DM<dm>_tau_*, no CP selections), read from the .noCP shapes file")
+parser.add_argument('--add-higgs', dest='add_higgs', default=False, action='store_true', help="if specified then the SM H->tautau processes (ggH, qqH, WH, ZH) are added to the mu+tauh channel; they scale with the tau SFs and TES like TTT and VVT, with a 20%% cross-section uncertainty")
 parser.add_argument('--useCRs', dest='useCRs', default=False, action='store_true', help="if specified then add seperate QCD and W rate params for each pT bin and use high mT and lepton aiso CRs to constrain them")
 args = parser.parse_args()
 dm_bins=args.dm_bins
@@ -97,6 +99,11 @@ bkg_procs['mt'] = ['ZL', 'ZJ', 'W', 'VVJ', 'TTJ', 'QCD']
 
 # signal processes are defined as any with genuine hadronic taus in the mt channel
 sig_procs = ['ZTT','VVT','TTT']
+# SM H->tautau (only with --add-higgs): genuine taus, so treated like TTT and VVT
+higgs_procs = ['ggH_sm_prod_sm_htt125', 'qqH_sm_htt125', 'WH_sm_htt125', 'ZH_sm_htt125'] if args.add_higgs else []
+sig_procs += higgs_procs
+# mu+tauh processes with genuine taus (or genuine muons from ttbar/VV) that scale with the tau SFs and rate_DY
+gentau_procs = ['ZTT', 'TTT', 'TTL', 'VVT', 'VVL'] + higgs_procs
 
 cats = {}
 cats['mm'] = [(0, 'mm_inclusive')]
@@ -187,6 +194,10 @@ else:
     cr_bins+=range(11,20)#+range(21,30)
     # qcd_cr_bins+=range(21,30)
 
+# non-CP categories: the same bins, split by PNet decay mode only
+if args.no_cp:
+  cats['mt'] = [(i, n.replace('_tau_cp_', '_tau_')) for i, n in cats['mt']]
+
 # Create an empty CombineHarvester instance
 cb = CombineHarvester()
 
@@ -212,7 +223,7 @@ all_mt_bins = inclusive_bins + dm0_bins + dm1_bins + dm2_bins + dm10_bins + dm11
 
 # muon selection efficiency for second muon in di-muon dataset
 # better to shift the muon efficiency to the mt channel processes (will effectivly shift these in the opposite direction)
-cb.cp().channel(['mt']).process(['ZTT','TTT','TTL','VVT','VVL']).AddSyst(cb, "CMS_eff_m", "lnN", ch.SystMap()(0.98))
+cb.cp().channel(['mt']).process(gentau_procs).AddSyst(cb, "CMS_eff_m", "lnN", ch.SystMap()(0.98))
 
 # for jet->mu in dimuon data the second muon is a fake so add a seperate uncertainty for this - as this uncertainty is so large we don't need to add another uncertainty for the cross section or the lumi
 cb.cp().channel(['mm']).process(['W','TTJ','VVJ','ZJ']).AddSyst(cb, "CMS_j_fake_m", "lnN", ch.SystMap()(1.3))
@@ -224,7 +235,11 @@ cb.cp().process(['VVL','VVJ','VVT']).AddSyst(cb, "CMS_htt_vvXsec", "lnN", ch.Sys
 cb.cp().process(['TTL','TTJ','TTT']).AddSyst(cb, "CMS_htt_tjXsec", "lnN", ch.SystMap()(1.06))
 
 # uncertainty on the DY cross section does not affect Z because the rate parameter includes this effect but it will inversely affect the VV and TT since we assumed these scaled with the same rate parameter as the DY
-cb.cp().process(['TTL','TTT','VVL','VVT']).AddSyst(cb, "CMS_htt_zXsec", "lnN", ch.SystMap()(0.96))
+cb.cp().process(['TTL','TTT','VVL','VVT']+higgs_procs).AddSyst(cb, "CMS_htt_zXsec", "lnN", ch.SystMap()(0.96))
+
+# SM H->tautau cross section: 20%, an approximate number based on the experimental measurements of the H->tautau rate
+if higgs_procs:
+  cb.cp().process(higgs_procs).AddSyst(cb, "CMS_htt_higgsXsec", "lnN", ch.SystMap()(1.2))
 
 # DY shape uncertainty from re-weighting pT-mass to data (100% variation taked as the uncertainty)
 cb.cp().process(['ZTT','ZL','ZJ']).AddSyst(cb, "CMS_htt_dyShape", "shape", ch.SystMap()(1.0))
@@ -233,11 +248,11 @@ cb.cp().process(['ZTT','ZL','ZJ']).AddSyst(cb, "CMS_htt_dyShape", "shape", ch.Sy
 cb.cp().process(['TTL','TTJ','TTT']).AddSyst(cb, "CMS_htt_ttbarShape", "shape", ch.SystMap()(1.0))
 
 # TES uncertainties
-cb.cp().channel(['mt']).process(['ZTT','TTT','TTL','VVT','VVL']).bin_id(dm0_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_1prong_$ERA","shape", ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(['ZTT','TTT','TTL','VVT','VVL']).bin_id(dm1_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_1prong1pizero_$ERA","shape", ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(['ZTT','TTT','TTL','VVT','VVL']).bin_id(dm2_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_1prong2pizero_$ERA","shape", ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(['ZTT','TTT','TTL','VVT','VVL']).bin_id(dm10_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_3prong_$ERA", "shape", ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(['ZTT','TTT','TTL','VVT','VVL']).bin_id(dm11_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_3prong1pizero_$ERA", "shape", ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id(dm0_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_1prong_$ERA","shape", ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id(dm1_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_1prong1pizero_$ERA","shape", ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id(dm2_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_1prong2pizero_$ERA","shape", ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id(dm10_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_3prong_$ERA", "shape", ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id(dm11_bins+inclusive_bins).AddSyst(cb, "CMS_scale_t_3prong1pizero_$ERA", "shape", ch.SystMap()(1.0))
 
 # mu->tauh energy scale split by decay mode (might want to eventually make sure these don't get added for dm 10 and 11)
 cb.cp().channel(['mt']).process(['ZL']).bin_id(dm0_bins+inclusive_bins).AddSyst(cb, "CMS_scale_mu_1prong_$ERA", "shape", ch.SystMap()(1.00))
@@ -256,8 +271,8 @@ else:
 #MET related uncertainties
 if args.met_recoil:
   # recoil-correction uncertainties, which exist for the recoil-corrected processes (DY and W) only
-  cb.cp().channel(['mt']).process(['ZTT','ZL','ZJ','W']).AddSyst(cb, "CMS_htt_res_met_$ERA", "shape", ch.SystMap()(1.00))
-  cb.cp().channel(['mt']).process(['ZTT','ZL','ZJ','W']).AddSyst(cb, "CMS_htt_scale_met_$ERA", "shape", ch.SystMap()(1.00))
+  cb.cp().channel(['mt']).process(['ZTT','ZL','ZJ','W']+higgs_procs).AddSyst(cb, "CMS_htt_res_met_$ERA", "shape", ch.SystMap()(1.00))
+  cb.cp().channel(['mt']).process(['ZTT','ZL','ZJ','W']+higgs_procs).AddSyst(cb, "CMS_htt_scale_met_$ERA", "shape", ch.SystMap()(1.00))
 elif any(era in eras for era in ['2016_preVFP', '2016_postVFP', '2017', '2018'] + run3_eras):
   cb.cp().channel(['mt']).process(['QCD'],False).AddSyst(cb, "CMS_res_j_$ERA", "shape", ch.SystMap()(1.00))
   cb.cp().channel(['mt']).process(['QCD'],False).AddSyst(cb, "CMS_scale_j_$ERA", "shape", ch.SystMap()(1.00))
@@ -298,39 +313,39 @@ if any(era in eras for era in run3_eras):
 
 # a common rate parameter that scales all MC processes in the di-muon channel with 2 genuine muons and the the ZTT, TTT, and VVT in the mu+tauh channel
 cb.cp().channel(['mm']).process(['ZTT','VVT','VVL','TTT','TTL','ZL']).AddSyst(cb, "rate_DY_$ERA","rateParam",ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(["ZTT","VVT",'VVL',"TTT",'TTL']).AddSyst(cb, "rate_DY_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).AddSyst(cb, "rate_DY_$ERA","rateParam",ch.SystMap()(1.0))
 
 # now add the POIs
-cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([1,11]).AddSyst(cb, "rate_tauSF_DMinclusive_pT20to25_$ERA","rateParam",ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([2,12]).AddSyst(cb, "rate_tauSF_DMinclusive_pT25to30_$ERA","rateParam",ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([3,13]).AddSyst(cb, "rate_tauSF_DMinclusive_pT30to35_$ERA","rateParam",ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([4,14]).AddSyst(cb, "rate_tauSF_DMinclusive_pT35to40_$ERA","rateParam",ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([5,15]).AddSyst(cb, "rate_tauSF_DMinclusive_pT40to50_$ERA","rateParam",ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([6,16]).AddSyst(cb, "rate_tauSF_DMinclusive_pT50to60_$ERA","rateParam",ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([7,17]).AddSyst(cb, "rate_tauSF_DMinclusive_pT60to80_$ERA","rateParam",ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([8,18]).AddSyst(cb, "rate_tauSF_DMinclusive_pT80to100_$ERA","rateParam",ch.SystMap()(1.0))
-cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([9,19]).AddSyst(cb, "rate_tauSF_DMinclusive_pT100to200_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id([1,11]).AddSyst(cb, "rate_tauSF_DMinclusive_pT20to25_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id([2,12]).AddSyst(cb, "rate_tauSF_DMinclusive_pT25to30_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id([3,13]).AddSyst(cb, "rate_tauSF_DMinclusive_pT30to35_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id([4,14]).AddSyst(cb, "rate_tauSF_DMinclusive_pT35to40_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id([5,15]).AddSyst(cb, "rate_tauSF_DMinclusive_pT40to50_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id([6,16]).AddSyst(cb, "rate_tauSF_DMinclusive_pT50to60_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id([7,17]).AddSyst(cb, "rate_tauSF_DMinclusive_pT60to80_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id([8,18]).AddSyst(cb, "rate_tauSF_DMinclusive_pT80to100_$ERA","rateParam",ch.SystMap()(1.0))
+cb.cp().channel(['mt']).process(gentau_procs).bin_id([9,19]).AddSyst(cb, "rate_tauSF_DMinclusive_pT100to200_$ERA","rateParam",ch.SystMap()(1.0))
 
 for i, dm in enumerate([0,1,2,10,11]):
   
 # if want to merge pt bins:
   # if (dm == 2) or (dm == 11):
-  #   cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+1+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT20to30_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  #   cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+3+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT30to40_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  #   cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+5+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT40to60_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  #   cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+7+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT60to80_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  #   cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+8+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT80to100_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  #   cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+9+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT100to200_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  #   cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+1+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT20to30_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  #   cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+3+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT30to40_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  #   cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+5+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT40to60_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  #   cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+7+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT60to80_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  #   cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+8+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT80to100_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  #   cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+9+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT100to200_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
   # else:
-  cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+1+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT20to25_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+2+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT25to30_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+3+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT30to35_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+4+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT35to40_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+5+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT40to50_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+6+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT50to60_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+7+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT60to80_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+8+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT80to100_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
-  cb.cp().channel(['mt']).process(["ZTT", "TTT", 'TTL', "VVT", 'VVL']).bin_id([(i+1)*100+9+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT100to200_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+1+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT20to25_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+2+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT25to30_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+3+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT30to35_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+4+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT35to40_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+5+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT40to50_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+6+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT50to60_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+7+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT60to80_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+8+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT80to100_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
+  cb.cp().channel(['mt']).process(gentau_procs).bin_id([(i+1)*100+9+x for x in [0,10]]).AddSyst(cb, "rate_tauSF_DM%i_pT100to200_$ERA" % dm,"rateParam",ch.SystMap()(1.0))
 
 if useCRs:
   # add single rate params for each pT/DM bin
@@ -463,6 +478,7 @@ for chn in channels:
       filename = 'shapes/ztt.datacard.m_vis.%s.%s.root' % (chn,era)
     else:
       filename = 'shapes/ztt.datacard.m_vis.%s.%s.vsJet%s.vsEle%s.root' % (chn,era,wp,vsele_wp)
+      if args.no_cp: filename = filename.replace('.root', '.noCP.root')
     print(">>>   file " + filename)
     print('%s, %s' % (chn, era))
     cb.cp().channel([chn]).process(bkg_procs[chn]).era([era]).ExtractShapes(filename, "$BIN/$PROCESS", "$BIN/$PROCESS_$SYSTEMATIC")
@@ -569,6 +585,9 @@ cb.ForEachProc(NegativeYields)
 #filter procs with 0 or negative yields
 #cb.FilterProcs(lambda p : p.rate() <=0.)
 
+if higgs_procs:
+  cb.FilterProcs(lambda p: p.process() in higgs_procs and p.rate() <= 0.)
+
 SetStandardBinNames(cb)
 # Add bbb uncerts using autoMC stats
 cb.SetAutoMCStats(cb, 0., 1, 1)
@@ -581,6 +600,8 @@ if useCRs:
   extra_systs = ' CMS_W_extrap'
 else:
   extra_systs = ''
+if higgs_procs:
+  extra_systs += ' CMS_htt_higgsXsec'
 
 met_systs = ["CMS_htt_res_met", "CMS_htt_scale_met"] if args.met_recoil else ["CMS_res_j", "CMS_scale_j"]
 

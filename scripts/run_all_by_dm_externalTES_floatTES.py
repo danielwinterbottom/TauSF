@@ -30,6 +30,8 @@ parser.add_argument('-e', '--eras', dest='eras', type=str, default='all', help="
 parser.add_argument('--wp', dest='wp', default='medium', help="The vs jet WP to measure SFs for")
 parser.add_argument('--met-recoil', dest='met_recoil', default=False, action='store_true', help="passed to the harvest: MET recoil uncertainties instead of the jet energy scale and resolution")
 parser.add_argument('--qcd-extrap-by-dm', dest='qcd_extrap_by_dm', default=False, action='store_true', help="passed to the harvest: one QCD extrapolation nuisance per decay mode")
+parser.add_argument('--no-cp', dest='no_cp', default=False, action='store_true', help="passed to the harvest: mu+tauh categories split by PNet decay mode only (no CP selections), from the .noCP shapes file")
+parser.add_argument('--add-higgs', dest='add_higgs', default=False, action='store_true', help="passed to the harvest: add the SM H->tautau processes (20%% cross-section uncertainty), scaling with the tau SFs like TTT and VVT")
 parser.add_argument('--tightVsEle', dest='tightVsEle', default=False, action='store_true', help="if specified then use the tight WP of the vs electron ID, otherwise the vvloose WP is used")
 # -----------------
 parser.add_argument('--step', type=str, default='all', help='step to run')
@@ -59,7 +61,7 @@ bydm_groups = ','.join('byDM%i' % dm for dm in ([0,1,2,10,11] if any(e.startswit
 
 if 'harvest' in args.step or args.step == "all":
   # make text datacards
-  extra_opts = (' --tightVsEle' if args.tightVsEle else '') + (' --met-recoil' if args.met_recoil else '') + (' --qcd-extrap-by-dm' if args.qcd_extrap_by_dm else '')
+  extra_opts = (' --tightVsEle' if args.tightVsEle else '') + (' --met-recoil' if args.met_recoil else '') + (' --qcd-extrap-by-dm' if args.qcd_extrap_by_dm else '') + (' --add-higgs' if args.add_higgs else '') + (' --no-cp' if args.no_cp else '')
   os.system(f'python3 scripts/harvestDatacards_newQCD_uncerts.py --dm-bins -o outputs/{output_dir} --wp {args.wp} --useCRs -e {args.eras}{extra_opts}')
 # HERE
 if 'ws' in args.step or args.step == "all":

@@ -86,6 +86,11 @@ python3 scripts/run_all_by_dm_externalTES_floatTES.py -o Run3_2024_PNet_VTight -
 - `--qcd-extrap-by-dm`: one 20% QCD extrapolation uncertainty per decay mode (`CMS_QCD_extrap_DM<dm>`) instead of one
   for all mu+tauh bins.
 - `--tightVsEle`: Tight instead of VVLoose vs electron.
+- `--add-higgs`: add the SM H->tautau processes (ggH, qqH, WH, ZH) to the mu+tauh channel. They scale with the tau
+  SFs and TES like TTT and VVT, with a 20% cross-section uncertainty (`CMS_htt_higgsXsec`, approximate, from the
+  H->tautau measurements).
+- `--no-cp`: categories split by PNet decay mode only, without the CP selections, read from
+  `shapes/ztt.datacard.m_vis.mt.<era>.vsJet<WP>.vsEle<WP>.noCP.root`.
 - `Run3_2024` has one mu->tauh energy scale variation for DM 1 and 2 together (`CMS_scale_mu_1prong1pizero_Run3_2024`)
   and a 1.5% tau energy scale variation for all decay modes, including DM 11.
 

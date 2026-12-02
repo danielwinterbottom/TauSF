@@ -405,6 +405,7 @@ def main(args):
                 backgroundComp("Electroweak",["VVJ","W"],ROOT.TColor.GetColor(222,90,106)),
                 backgroundComp("Z#rightarrow#mu#mu",["ZL","ZJ"],ROOT.TColor.GetColor(100,192,232)),
                 backgroundComp("Genuine #tau_{h}",["ZTT","TTT","VVT"],ROOT.TColor.GetColor(248,206,104)),
+                backgroundComp("SM Higgs",["ggH_sm_prod_sm_htt125","qqH_sm_htt125","WH_sm_htt125","ZH_sm_htt125"],ROOT.TColor.GetColor(0,0,139)),
                 ],
         'lt':[
                 backgroundComp("t#bar{t}",["TTJ"],ROOT.TColor.GetColor(155,152,204)),
@@ -499,6 +500,9 @@ def main(args):
     bkg_histos = []
 
     integral_raw = {}
+    # the SM Higgs component exists only in fits made with --add-higgs: leave it out otherwise (it would shift the legend)
+    background_schemes[channel] = [t for t in background_schemes[channel] if t['leg_text'] != 'SM Higgs'
+                                   or any(getHistogram(histo_file, k, file_dir, mode, False, logx=log_x) is not None for k in t['plot_list'])]
     for i,t in enumerate(background_schemes[channel]):
         plots = t['plot_list']
         isHist = False
